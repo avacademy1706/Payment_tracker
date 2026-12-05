@@ -7,11 +7,24 @@ import html2canvas from "html2canvas";
  * page title, URL, page number) the way there is with window.print().
  */
 export async function downloadElementAsPdf(element: HTMLElement, filename: string): Promise<void> {
-  const canvas = await html2canvas(element, {
-    scale: 2,
-    backgroundColor: "#ffffff",
-    useCORS: true,
-  });
+  // Tailwind's reset makes images block-level, and html2canvas measures the
+  // text baseline with an inline image in the live document — so every line
+  // of text gets drawn a few pixels too low (obvious inside tight pills like
+  // the status badge). Undo the reset only for the duration of the capture.
+  const baselineFix = document.createElement("style");
+  baselineFix.textContent = "img { display: inline-block !important; }";
+  document.head.appendChild(baselineFix);
+
+  let canvas: HTMLCanvasElement;
+  try {
+    canvas = await html2canvas(element, {
+      scale: 2,
+      backgroundColor: "#ffffff",
+      useCORS: true,
+    });
+  } finally {
+    baselineFix.remove();
+  }
 
   const pdf = new jsPDF({ unit: "pt", format: "a4" });
   const pageWidth = pdf.internal.pageSize.getWidth();
