@@ -93,6 +93,33 @@ describe("getDashboard", () => {
     expect(byStatus.Overdue).toBe(1);
   });
 
+  it("counts an overdue invoice from a past billing month even when viewing a later period", async () => {
+    // Overdue/outstanding are real-time liabilities: an invoice billed last
+    // month that's still unpaid is overdue regardless of which billing
+    // period the dashboard is currently filtered to.
+    const now = new Date();
+    const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const lastMonthKey = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, "0")}`;
+
+    const overdueClient = await makeClient(12000);
+    await Invoice.create({
+      invoiceNumber: "INV-TEST-0005",
+      client: overdueClient._id,
+      billingMonth: lastMonthKey,
+      invoiceDate: lastMonth,
+      dueDate: new Date(now.getTime() - 3 * 86400000),
+      amountDue: 12000,
+      amountPaid: 0,
+    });
+
+    const { summary } = await getDashboard({ period: "currentMonth" });
+    expect(summary.overdueAmount).toBe(12000);
+    expect(summary.outstandingBalance).toBe(12000);
+    // The current period itself has no invoices at all, so revenue figures
+    // for THIS period stay zero even though the global overdue figure isn't.
+    expect(summary.expectedRevenue).toBe(0);
+  });
+
   it("never divides by zero when there is no data for the period", async () => {
     const { summary } = await getDashboard({ period: "currentMonth" });
     expect(summary.expectedRevenue).toBe(0);

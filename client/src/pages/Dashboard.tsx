@@ -5,6 +5,7 @@ import { StatCard } from "@/components/dashboard/StatCard";
 import { RevenueChart } from "@/components/dashboard/RevenueChart";
 import { StatusPieChart } from "@/components/dashboard/StatusPieChart";
 import { TopOutstandingTable } from "@/components/dashboard/TopOutstandingTable";
+import { DuesOverview } from "@/components/dashboard/DuesOverview";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDashboard, type DashboardParams } from "@/hooks/useDashboard";
@@ -58,6 +59,8 @@ export default function Dashboard() {
             <StatCard label="Overdue" value={formatCurrency(data.summary.overdueAmount)} icon={AlertCircle} tone="destructive" hint={`${data.summary.dueSoonCount} due within 7 days`} />
             <StatCard label="Outstanding Balance" value={formatCurrency(data.summary.outstandingBalance)} icon={Scale} tone="warning" />
           </div>
+
+          <DuesOverview />
 
           <div className="grid gap-4 lg:grid-cols-5">
             <div className="lg:col-span-3">

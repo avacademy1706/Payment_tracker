@@ -55,7 +55,7 @@ export async function getDashboard(filter: DashboardFilter): Promise<DashboardRe
   const today = startOfToday(now);
   const match = { isArchived: false, ...periodMatch(filter, now) };
 
-  const [clientCounts, statusAgg, monthlyAgg, topOutstandingAgg, dueSoonAgg] = await Promise.all([
+  const [clientCounts, statusAgg, monthlyAgg, topOutstandingAgg, dueSoonAgg, globalDuesAgg] = await Promise.all([
     Client.aggregate([
       { $group: { _id: null, total: { $sum: 1 }, active: { $sum: { $cond: ["$isActive", 1, 0] } } } },
     ]),
@@ -113,6 +113,22 @@ export async function getDashboard(filter: DashboardFilter): Promise<DashboardRe
       },
       { $count: "count" },
     ]),
+    // Overdue/outstanding are real-time liabilities, not tied to the selected
+    // billing period — an invoice billed last month that's still unpaid is
+    // just as overdue when viewing "Current Month" as it is in any other
+    // view, so these are computed across ALL invoices regardless of period.
+    Invoice.aggregate([
+      { $match: { isArchived: false } },
+      { $addFields: { balance: { $max: [{ $subtract: ["$amountDue", "$amountPaid"] }, 0] } } },
+      { $match: { balance: { $gt: 0 } } },
+      {
+        $group: {
+          _id: null,
+          overdueAmount: { $sum: { $cond: [{ $lt: ["$dueDate", today] }, "$balance", 0] } },
+          totalOutstanding: { $sum: "$balance" },
+        },
+      },
+    ]),
   ]);
 
   const totalClients = clientCounts[0]?.total ?? 0;
@@ -130,9 +146,9 @@ export async function getDashboard(filter: DashboardFilter): Promise<DashboardRe
     ["Paid", "Partial", "Pending", "Overdue"].reduce((sum, s) => sum + (statusMap.get(s)?.amountPaid ?? 0), 0)
   );
   const pendingAmount = roundCurrency(statusMap.get("Pending")?.amount ?? 0);
-  const overdueAmount = roundCurrency(statusMap.get("Overdue")?.amount ?? 0);
   const partialAmount = roundCurrency(statusMap.get("Partial")?.amount ?? 0);
-  const outstandingBalance = roundCurrency(pendingAmount + overdueAmount + partialAmount);
+  const overdueAmount = roundCurrency(globalDuesAgg[0]?.overdueAmount ?? 0);
+  const outstandingBalance = roundCurrency(globalDuesAgg[0]?.totalOutstanding ?? 0);
   const collectionRate = expectedRevenue > 0 ? roundCurrency((collectedRevenue / expectedRevenue) * 100) : 0;
 
   const summary: DashboardSummary = {
