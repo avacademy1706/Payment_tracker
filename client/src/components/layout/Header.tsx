@@ -33,24 +33,33 @@ export function Header() {
         .toUpperCase()
     : "U";
 
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-6">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border/70 bg-card/80 px-4 backdrop-blur-md sm:px-8">
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMobileOpen(true)}>
           <Menu className="h-5 w-5" />
         </Button>
-        <SheetContent side="left" className="p-0">
+        <SheetContent side="left" className="border-0 p-0 text-white">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <SidebarNav onNavigate={() => setMobileOpen(false)} />
         </SheetContent>
       </Sheet>
 
-      <div className="flex-1" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold">
+          {greeting}, {user?.name?.split(" ")[0] ?? "there"}
+        </p>
+        <p className="hidden truncate text-xs text-muted-foreground sm:block">{today}</p>
+      </div>
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className="gap-2 px-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-gradient text-xs font-bold text-white">
               {initials}
             </span>
             <span className="hidden text-sm font-medium sm:inline">{user?.name}</span>

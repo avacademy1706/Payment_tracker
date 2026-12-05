@@ -80,19 +80,19 @@ export function DuesOverview() {
               rows.map((row) => (
                 <TableRow key={row._id}>
                   <TableCell>
-                    <Link to={`/clients/${row.client._id}`} className="font-medium hover:underline">
+                    <Link to={`/clients/${row.client._id}`} className="whitespace-nowrap font-semibold hover:underline">
                       {row.client.name}
                     </Link>
                     {row.client.company && <p className="text-xs text-muted-foreground">{row.client.company}</p>}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="whitespace-nowrap">
                     <div>{row.invoiceNumber}</div>
                     <div className="text-xs text-muted-foreground">{billingMonthLabel(row.billingMonth)}</div>
                   </TableCell>
                   <TableCell>
                     <Badge variant={row.status.variant}>{row.status.label}</Badge>
                   </TableCell>
-                  <TableCell className="text-right font-medium">{formatCurrency(row.balance)}</TableCell>
+                  <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums">{formatCurrency(row.balance)}</TableCell>
                   <TableCell>
                     <Button size="sm" variant="outline" onClick={() => setPaymentTarget(row)}>
                       <Receipt className="h-3.5 w-3.5" />

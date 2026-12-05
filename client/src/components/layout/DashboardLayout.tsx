@@ -5,7 +5,7 @@ import { Header } from "@/components/layout/Header";
 export function DashboardLayout() {
   return (
     <div className="flex min-h-screen">
-      <aside className="no-print hidden w-64 shrink-0 border-r lg:block">
+      <aside className="no-print hidden w-64 shrink-0 lg:block">
         <div className="fixed h-screen w-64">
           <SidebarNav />
         </div>
@@ -14,8 +14,10 @@ export function DashboardLayout() {
         <div className="no-print">
           <Header />
         </div>
-        <main className="flex-1 px-4 py-5 sm:px-6 sm:py-6">
-          <Outlet />
+        <main className="flex-1 px-4 py-6 sm:px-8 sm:py-8 print:p-0">
+          <div className="mx-auto w-full max-w-[1400px]">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

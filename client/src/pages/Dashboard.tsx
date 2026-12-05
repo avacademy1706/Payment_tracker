@@ -1,7 +1,8 @@
 import * as React from "react";
-import { Users, IndianRupee, Wallet, AlertCircle, Clock3, Scale } from "lucide-react";
+import { Users, IndianRupee, Clock3, PieChart } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatCard } from "@/components/dashboard/StatCard";
+import { CollectionHero } from "@/components/dashboard/CollectionHero";
 import { RevenueChart } from "@/components/dashboard/RevenueChart";
 import { StatusPieChart } from "@/components/dashboard/StatusPieChart";
 import { TopOutstandingTable } from "@/components/dashboard/TopOutstandingTable";
@@ -44,20 +45,23 @@ export default function Dashboard() {
       />
 
       {isLoading && !data ? (
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-6">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-24" />
-          ))}
+        <div className="space-y-4">
+          <Skeleton className="h-52 rounded-2xl" />
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-28 rounded-xl" />
+            ))}
+          </div>
         </div>
       ) : data ? (
         <>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-6">
-            <StatCard label="Total Clients" value={String(data.summary.totalClients)} icon={Users} hint={`${data.summary.activeClients} active`} />
-            <StatCard label="Expected Revenue" value={formatCurrency(data.summary.expectedRevenue)} icon={IndianRupee} />
-            <StatCard label="Collected" value={formatCurrency(data.summary.collectedRevenue)} icon={Wallet} tone="success" hint={`${data.summary.collectionRate.toFixed(1)}% collection rate`} />
-            <StatCard label="Pending" value={formatCurrency(data.summary.pendingAmount)} icon={Clock3} />
-            <StatCard label="Overdue" value={formatCurrency(data.summary.overdueAmount)} icon={AlertCircle} tone="destructive" hint={`${data.summary.dueSoonCount} due within 7 days`} />
-            <StatCard label="Outstanding Balance" value={formatCurrency(data.summary.outstandingBalance)} icon={Scale} tone="warning" />
+          <CollectionHero summary={data.summary} periodLabel={PERIOD_LABELS[period]} />
+
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <StatCard label="Clients" value={String(data.summary.totalClients)} icon={Users} hint={`${data.summary.activeClients} active`} />
+            <StatCard label="Billed" value={formatCurrency(data.summary.expectedRevenue)} icon={IndianRupee} tone="success" hint="Expected this period" />
+            <StatCard label="Pending" value={formatCurrency(data.summary.pendingAmount)} icon={Clock3} tone="warning" hint="Not yet due, unpaid" />
+            <StatCard label="Partially Paid" value={formatCurrency(data.summary.partialAmount)} icon={PieChart} hint="Balance on part-paid invoices" />
           </div>
 
           <DuesOverview />
