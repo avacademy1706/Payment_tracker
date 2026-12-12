@@ -22,6 +22,7 @@ import { getFieldErrors } from "@/lib/api";
 
 const schema = z.object({
   clientId: z.string().min(1, "Select a client."),
+  invoiceNumber: z.string().trim().max(80, "Invoice number is too long.").optional(),
   billingMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choose a billing month."),
   amountDue: z.coerce.number().positive("Amount due must be greater than zero."),
   dueDate: z.string().optional(),
@@ -63,7 +64,7 @@ export function InvoiceFormDialog({ open, onOpenChange, defaultClientId }: Invoi
 
   React.useEffect(() => {
     if (open) {
-      reset({ clientId: defaultClientId ?? "", billingMonth: currentMonthValue(), amountDue: 0, dueDate: "", notes: "" });
+      reset({ clientId: defaultClientId ?? "", invoiceNumber: "", billingMonth: currentMonthValue(), amountDue: 0, dueDate: "", notes: "" });
     }
   }, [open, defaultClientId, reset]);
 
@@ -77,6 +78,7 @@ export function InvoiceFormDialog({ open, onOpenChange, defaultClientId }: Invoi
     try {
       await createMutation.mutateAsync({
         clientId: values.clientId,
+        invoiceNumber: values.invoiceNumber || undefined,
         billingMonth: values.billingMonth,
         amountDue: values.amountDue,
         dueDate: values.dueDate ? new Date(values.dueDate).toISOString() : undefined,
@@ -98,7 +100,7 @@ export function InvoiceFormDialog({ open, onOpenChange, defaultClientId }: Invoi
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Create Invoice</DialogTitle>
-          <DialogDescription>Generate a monthly billing record for a client. An invoice number is assigned automatically.</DialogDescription>
+          <DialogDescription>Add a billing record for a client. Leave the invoice number blank to have one assigned automatically.</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
           <div className="space-y-1.5">
@@ -126,6 +128,11 @@ export function InvoiceFormDialog({ open, onOpenChange, defaultClientId }: Invoi
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="invoiceNumber">Invoice No. (optional)</Label>
+              <Input id="invoiceNumber" placeholder="e.g. PDL/26-27/ELDECO-DGCC/001" {...register("invoiceNumber")} />
+              {errors.invoiceNumber && <p className="text-xs text-destructive">{errors.invoiceNumber.message}</p>}
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="billingMonth">Billing Month *</Label>
               <Input id="billingMonth" type="month" {...register("billingMonth")} />

@@ -38,7 +38,8 @@ export default function InvoiceDetail() {
     setDownloading(true);
     try {
       const { downloadElementAsPdf } = await import("@/lib/pdf");
-      await downloadElementAsPdf(printRef.current, `${invoice.invoiceNumber}.pdf`);
+      // Real invoice numbers contain slashes (PDL/26-27/...), which are not valid in a file name.
+      await downloadElementAsPdf(printRef.current, `${invoice.invoiceNumber.replace(/[\\/:*?"<>|]+/g, "-")}.pdf`);
     } catch (error) {
       toast({ variant: "destructive", title: "Unable to generate PDF", description: getErrorMessage(error) });
     } finally {

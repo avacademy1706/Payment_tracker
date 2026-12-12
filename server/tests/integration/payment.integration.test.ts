@@ -93,17 +93,35 @@ describe("recordPayment (partial payments)", () => {
   });
 });
 
-describe("duplicate invoice prevention", () => {
-  it("rejects a second active invoice for the same client and billing month", async () => {
+describe("invoices per client per month", () => {
+  it("allows a second active invoice for the same client and billing month under its own number", async () => {
+    // e.g. an advance and its balance, or a retainer plus a one-off, both raised in the same month.
     const { client } = await makeInvoice(50000);
+
+    const second = await Invoice.create({
+      invoiceNumber: "PDL/26-27/TEST/002",
+      client: client._id,
+      billingMonth: "2026-09",
+      invoiceDate: new Date("2026-09-20"),
+      dueDate: new Date("2026-09-27"),
+      amountDue: 25000,
+      amountPaid: 0,
+    });
+
+    expect(second.invoiceNumber).toBe("PDL/26-27/TEST/002");
+    expect(await Invoice.countDocuments({ client: client._id, billingMonth: "2026-09", isArchived: false })).toBe(2);
+  });
+
+  it("still rejects two invoices with the same invoice number", async () => {
+    const { client, invoice } = await makeInvoice(50000);
 
     await expect(
       Invoice.create({
-        invoiceNumber: await generateInvoiceNumber(),
+        invoiceNumber: invoice.invoiceNumber,
         client: client._id,
-        billingMonth: "2026-09",
-        invoiceDate: new Date("2026-09-01"),
-        dueDate: new Date("2026-09-05"),
+        billingMonth: "2026-10",
+        invoiceDate: new Date("2026-10-01"),
+        dueDate: new Date("2026-10-05"),
         amountDue: 50000,
         amountPaid: 0,
       })

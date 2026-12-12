@@ -109,20 +109,19 @@ export const createInvoice = asyncHandler(async (req: Request, res: Response) =>
   const client = await Client.findById(input.clientId);
   if (!client) throw ApiError.badRequest("Selected client does not exist.");
 
-  const existing = await Invoice.findOne({
-    client: client._id,
-    billingMonth: input.billingMonth,
-    isArchived: false,
-  });
-  if (existing) {
-    throw ApiError.conflict(
-      `An invoice for ${client.name} already exists for ${input.billingMonth}. Edit the existing invoice instead.`
-    );
-  }
-
   const invoiceDate = input.invoiceDate ?? computeInvoiceDate(input.billingMonth);
   const dueDate = input.dueDate ?? computeDueDate(input.billingMonth, client.defaultDueDay);
-  const invoiceNumber = await generateInvoiceNumber(invoiceDate);
+
+  // An invoice number typed in by the user (the number on the invoice they
+  // actually sent) wins; otherwise one is generated.
+  let invoiceNumber = input.invoiceNumber;
+  if (invoiceNumber) {
+    if (await Invoice.exists({ invoiceNumber })) {
+      throw ApiError.conflict(`Invoice number ${invoiceNumber} is already in use.`);
+    }
+  } else {
+    invoiceNumber = await generateInvoiceNumber(invoiceDate);
+  }
 
   const invoice = await Invoice.create({
     invoiceNumber,

@@ -6,6 +6,7 @@ const billingMonthSchema = z
 
 export const invoiceInputSchema = z.object({
   clientId: z.string().min(1, "Client is required."),
+  invoiceNumber: z.string().trim().max(80, "Invoice number is too long.").optional(),
   billingMonth: billingMonthSchema,
   invoiceDate: z.coerce.date().optional(),
   dueDate: z.coerce.date().optional(),

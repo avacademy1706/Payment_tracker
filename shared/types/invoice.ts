@@ -29,6 +29,7 @@ export interface Invoice {
 
 export interface InvoiceInput {
   clientId: string;
+  invoiceNumber?: string;
   billingMonth: string;
   invoiceDate?: string;
   dueDate?: string;

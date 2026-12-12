@@ -316,10 +316,7 @@ var invoiceSchema = new import_mongoose3.Schema(
   },
   { timestamps: true }
 );
-invoiceSchema.index(
-  { client: 1, billingMonth: 1 },
-  { unique: true, partialFilterExpression: { isArchived: false } }
-);
+invoiceSchema.index({ client: 1, billingMonth: 1 }, { name: "client_billingMonth" });
 var Invoice = (0, import_mongoose3.model)("Invoice", invoiceSchema, "invoices");
 
 // src/models/Counter.ts
@@ -714,19 +711,16 @@ var createInvoice = asyncHandler(async (req, res) => {
   const input = req.body;
   const client = await Client.findById(input.clientId);
   if (!client) throw ApiError.badRequest("Selected client does not exist.");
-  const existing = await Invoice.findOne({
-    client: client._id,
-    billingMonth: input.billingMonth,
-    isArchived: false
-  });
-  if (existing) {
-    throw ApiError.conflict(
-      `An invoice for ${client.name} already exists for ${input.billingMonth}. Edit the existing invoice instead.`
-    );
-  }
   const invoiceDate = input.invoiceDate ?? computeInvoiceDate(input.billingMonth);
   const dueDate = input.dueDate ?? computeDueDate(input.billingMonth, client.defaultDueDay);
-  const invoiceNumber = await generateInvoiceNumber(invoiceDate);
+  let invoiceNumber = input.invoiceNumber;
+  if (invoiceNumber) {
+    if (await Invoice.exists({ invoiceNumber })) {
+      throw ApiError.conflict(`Invoice number ${invoiceNumber} is already in use.`);
+    }
+  } else {
+    invoiceNumber = await generateInvoiceNumber(invoiceDate);
+  }
   const invoice = await Invoice.create({
     invoiceNumber,
     client: client._id,
@@ -766,6 +760,7 @@ var import_zod3 = require("zod");
 var billingMonthSchema = import_zod3.z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Billing month must be in YYYY-MM format.");
 var invoiceInputSchema = import_zod3.z.object({
   clientId: import_zod3.z.string().min(1, "Client is required."),
+  invoiceNumber: import_zod3.z.string().trim().max(80, "Invoice number is too long.").optional(),
   billingMonth: billingMonthSchema,
   invoiceDate: import_zod3.z.coerce.date().optional(),
   dueDate: import_zod3.z.coerce.date().optional(),
@@ -1980,6 +1975,7 @@ async function bootstrapEssentials() {
       role: "admin"
     });
   }
+  await Invoice.collection.dropIndex("client_1_billingMonth_1").catch(() => void 0);
   const existingSettings = await Settings.findOne({});
   if (!existingSettings) {
     await Settings.create({});

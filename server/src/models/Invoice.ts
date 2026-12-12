@@ -39,10 +39,10 @@ const invoiceSchema = new Schema<InvoiceAttrs, InvoiceModel>(
   { timestamps: true }
 );
 
-// A client cannot have two active invoices for the same billing month.
-invoiceSchema.index(
-  { client: 1, billingMonth: 1 },
-  { unique: true, partialFilterExpression: { isArchived: false } }
-);
+// Deliberately NOT unique: one client can be billed more than once in a month
+// (an advance and its balance, a retainer plus a one-off), each under its own
+// invoice number. The named index replaces the old unique one, which
+// seed/bootstrap.ts drops from databases created before this changed.
+invoiceSchema.index({ client: 1, billingMonth: 1 }, { name: "client_billingMonth" });
 
 export const Invoice = model<InvoiceAttrs, InvoiceModel>("Invoice", invoiceSchema, "invoices");

@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { env } from "../config/env";
 import { User } from "../models/User";
 import { Settings } from "../models/Settings";
+import { Invoice } from "../models/Invoice";
 
 /**
  * Idempotent startup bootstrap: ensures there's an admin login and a
@@ -21,6 +22,10 @@ export async function bootstrapEssentials(): Promise<void> {
       role: "admin",
     });
   }
+
+  // Databases created before multiple invoices per client per month were
+  // allowed still carry the old unique index; drop it if it is there.
+  await Invoice.collection.dropIndex("client_1_billingMonth_1").catch(() => undefined);
 
   const existingSettings = await Settings.findOne({});
   if (!existingSettings) {
