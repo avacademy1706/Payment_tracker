@@ -138,11 +138,23 @@ export const createInvoice = asyncHandler(async (req: Request, res: Response) =>
 });
 
 export const updateInvoice = asyncHandler(async (req: Request, res: Response) => {
-  const invoice = await Invoice.findByIdAndUpdate(req.params.id, req.body, {
+  const { clientId, ...fields } = req.body as { clientId?: string } & Record<string, unknown>;
+
+  // Moving an invoice to another client (e.g. when merging duplicate client
+  // records) has to take its payments along, since each payment also stores
+  // the client it belongs to.
+  if (clientId) {
+    const target = await Client.findById(clientId);
+    if (!target) throw ApiError.badRequest("Selected client does not exist.");
+    fields.client = target._id;
+  }
+
+  const invoice = await Invoice.findByIdAndUpdate(req.params.id, fields, {
     new: true,
     runValidators: true,
   });
   if (!invoice) throw ApiError.notFound("Invoice not found.");
+  if (clientId) await Payment.updateMany({ invoice: invoice._id }, { $set: { client: invoice.client } });
   sendSuccess(res, withComputedFields(invoice.toObject()), "Invoice updated successfully.");
 });
 

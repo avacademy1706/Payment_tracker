@@ -734,11 +734,18 @@ var createInvoice = asyncHandler(async (req, res) => {
   sendCreated(res, withComputedFields(invoice.toObject()), "Invoice created successfully.");
 });
 var updateInvoice = asyncHandler(async (req, res) => {
-  const invoice = await Invoice.findByIdAndUpdate(req.params.id, req.body, {
+  const { clientId, ...fields } = req.body;
+  if (clientId) {
+    const target = await Client.findById(clientId);
+    if (!target) throw ApiError.badRequest("Selected client does not exist.");
+    fields.client = target._id;
+  }
+  const invoice = await Invoice.findByIdAndUpdate(req.params.id, fields, {
     new: true,
     runValidators: true
   });
   if (!invoice) throw ApiError.notFound("Invoice not found.");
+  if (clientId) await Payment.updateMany({ invoice: invoice._id }, { $set: { client: invoice.client } });
   sendSuccess(res, withComputedFields(invoice.toObject()), "Invoice updated successfully.");
 });
 var archiveInvoice = asyncHandler(async (req, res) => {
@@ -768,6 +775,7 @@ var invoiceInputSchema = import_zod3.z.object({
   notes: import_zod3.z.string().trim().optional().default("")
 });
 var invoiceUpdateSchema = import_zod3.z.object({
+  clientId: import_zod3.z.string().min(1).optional(),
   invoiceDate: import_zod3.z.coerce.date().optional(),
   dueDate: import_zod3.z.coerce.date().optional(),
   amountDue: import_zod3.z.coerce.number().positive("Amount due must be greater than zero.").optional(),
