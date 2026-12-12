@@ -768,6 +768,7 @@ var invoiceInputSchema = import_zod3.z.object({
   notes: import_zod3.z.string().trim().optional().default("")
 });
 var invoiceUpdateSchema = import_zod3.z.object({
+  invoiceDate: import_zod3.z.coerce.date().optional(),
   dueDate: import_zod3.z.coerce.date().optional(),
   amountDue: import_zod3.z.coerce.number().positive("Amount due must be greater than zero.").optional(),
   notes: import_zod3.z.string().trim().optional()
