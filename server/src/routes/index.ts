@@ -11,6 +11,7 @@ import reportRoutes from "./report.routes";
 import importRoutes from "./import.routes";
 import exportRoutes from "./export.routes";
 import settingsRoutes from "./settings.routes";
+import scheduleRoutes from "./schedule.routes";
 
 const router = Router();
 
@@ -29,5 +30,6 @@ router.use("/reports", reportRoutes);
 router.use("/import", importRoutes);
 router.use("/export", exportRoutes);
 router.use("/settings", settingsRoutes);
+router.use("/billing-schedule", scheduleRoutes);
 
 export default router;

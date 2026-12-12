@@ -7,6 +7,7 @@ import { RevenueChart } from "@/components/dashboard/RevenueChart";
 import { StatusPieChart } from "@/components/dashboard/StatusPieChart";
 import { TopOutstandingTable } from "@/components/dashboard/TopOutstandingTable";
 import { DuesOverview } from "@/components/dashboard/DuesOverview";
+import { ToInvoiceOverview } from "@/components/dashboard/ToInvoiceOverview";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDashboard, type DashboardParams } from "@/hooks/useDashboard";
@@ -63,6 +64,8 @@ export default function Dashboard() {
             <StatCard label="Pending" value={formatCurrency(data.summary.pendingAmount)} icon={Clock3} tone="warning" hint="Not yet due, unpaid" />
             <StatCard label="Partially Paid" value={formatCurrency(data.summary.partialAmount)} icon={PieChart} hint="Balance on part-paid invoices" />
           </div>
+
+          <ToInvoiceOverview />
 
           <DuesOverview />
 

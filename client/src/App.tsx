@@ -15,6 +15,7 @@ import Invoices from "@/pages/Invoices";
 import InvoiceDetail from "@/pages/InvoiceDetail";
 import Overdue from "@/pages/Overdue";
 import UpcomingDues from "@/pages/UpcomingDues";
+import BillingSchedule from "@/pages/BillingSchedule";
 import Reports from "@/pages/Reports";
 import ImportExport from "@/pages/ImportExport";
 import SettingsPage from "@/pages/Settings";
@@ -38,6 +39,7 @@ export default function App() {
                 <Route path="/invoices/:id" element={<InvoiceDetail />} />
                 <Route path="/overdue" element={<Overdue />} />
                 <Route path="/upcoming-dues" element={<UpcomingDues />} />
+                <Route path="/to-invoice" element={<BillingSchedule />} />
                 <Route path="/reports" element={<Reports />} />
                 <Route path="/import-export" element={<ImportExport />} />
                 <Route path="/settings" element={<SettingsPage />} />

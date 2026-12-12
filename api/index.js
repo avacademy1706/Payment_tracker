@@ -35,7 +35,7 @@ __export(vercel_exports, {
 module.exports = __toCommonJS(vercel_exports);
 
 // src/app.ts
-var import_express13 = __toESM(require("express"), 1);
+var import_express14 = __toESM(require("express"), 1);
 var import_cors = __toESM(require("cors"), 1);
 var import_helmet = __toESM(require("helmet"), 1);
 var import_morgan = __toESM(require("morgan"), 1);
@@ -66,7 +66,7 @@ var env = {
 };
 
 // src/routes/index.ts
-var import_express12 = require("express");
+var import_express13 = require("express");
 
 // src/services/token.service.ts
 var import_jsonwebtoken = __toESM(require("jsonwebtoken"), 1);
@@ -1870,24 +1870,158 @@ router11.get("/", getSettings);
 router11.put("/", validate(settingsUpdateSchema), updateSettings);
 var settings_routes_default = router11;
 
-// src/routes/index.ts
+// src/routes/schedule.routes.ts
+var import_express12 = require("express");
+
+// src/models/ScheduledInvoice.ts
+var import_mongoose12 = require("mongoose");
+var SCHEDULE_STATUSES = ["planned", "raised", "skipped"];
+var scheduledInvoiceSchema = new import_mongoose12.Schema(
+  {
+    client: { type: import_mongoose12.Schema.Types.ObjectId, ref: "Client", required: true, index: true },
+    title: { type: String, required: true, trim: true },
+    amount: { type: Number, required: true, min: 0 },
+    raiseOn: { type: Date, required: true, index: true },
+    notes: { type: String, trim: true, default: "" },
+    status: { type: String, enum: SCHEDULE_STATUSES, default: "planned", index: true },
+    invoice: { type: import_mongoose12.Schema.Types.ObjectId, ref: "Invoice" }
+  },
+  { timestamps: true }
+);
+var ScheduledInvoice = (0, import_mongoose12.model)(
+  "ScheduledInvoice",
+  scheduledInvoiceSchema,
+  "scheduledinvoices"
+);
+
+// src/services/schedule.service.ts
+var DAY_MS = 864e5;
+var DEFAULT_TERMS_DAYS = 7;
+function utcMidnight(date) {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+async function raiseScheduledInvoice(scheduleId, options = {}, now = /* @__PURE__ */ new Date()) {
+  const entry = await ScheduledInvoice.findById(scheduleId);
+  if (!entry) throw ApiError.notFound("Schedule entry not found.");
+  if (entry.status === "raised") throw ApiError.conflict("This invoice has already been raised.");
+  const amount = options.amount ?? entry.amount;
+  if (!(amount > 0)) throw ApiError.badRequest("Enter the amount before raising this invoice.", { amount: "Amount is required." });
+  if (options.invoiceNumber && await Invoice.exists({ invoiceNumber: options.invoiceNumber })) {
+    throw ApiError.conflict(`Invoice number ${options.invoiceNumber} is already in use.`);
+  }
+  const invoiceDate = utcMidnight(options.invoiceDate ?? now);
+  const dueDate = options.dueDate ? utcMidnight(options.dueDate) : new Date(invoiceDate.getTime() + DEFAULT_TERMS_DAYS * DAY_MS);
+  const billingMonth = `${invoiceDate.getUTCFullYear()}-${String(invoiceDate.getUTCMonth() + 1).padStart(2, "0")}`;
+  const invoice = await Invoice.create({
+    invoiceNumber: options.invoiceNumber || await generateInvoiceNumber(invoiceDate),
+    client: entry.client,
+    billingMonth,
+    invoiceDate,
+    dueDate,
+    amountDue: amount,
+    amountPaid: 0,
+    notes: [entry.title, entry.notes].filter(Boolean).join(" ")
+  });
+  entry.status = "raised";
+  entry.amount = amount;
+  entry.invoice = invoice._id;
+  await entry.save();
+  return { entry, invoice };
+}
+
+// src/controllers/schedule.controller.ts
+var listSchedule = asyncHandler(async (req, res) => {
+  const status = req.query.status || "planned";
+  const filter = status === "all" ? {} : { status };
+  const now = /* @__PURE__ */ new Date();
+  const entries = await ScheduledInvoice.find(filter).populate("client", "clientId name company").populate("invoice", "invoiceNumber").sort({ raiseOn: 1 }).lean();
+  sendSuccess(
+    res,
+    entries.map((e) => ({ ...e, daysUntil: daysUntilDue(new Date(e.raiseOn), now) }))
+  );
+});
+var createScheduleEntry = asyncHandler(async (req, res) => {
+  const input = req.body;
+  const client = await Client.findById(input.clientId);
+  if (!client) throw ApiError.badRequest("Selected client does not exist.");
+  const entry = await ScheduledInvoice.create({
+    client: client._id,
+    title: input.title,
+    amount: input.amount,
+    raiseOn: input.raiseOn,
+    notes: input.notes
+  });
+  sendCreated(res, entry, "Added to the billing schedule.");
+});
+var updateScheduleEntry = asyncHandler(async (req, res) => {
+  const entry = await ScheduledInvoice.findOneAndUpdate({ _id: req.params.id, status: { $ne: "raised" } }, req.body, {
+    new: true,
+    runValidators: true
+  });
+  if (!entry) throw ApiError.notFound("Schedule entry not found, or its invoice has already been raised.");
+  sendSuccess(res, entry, "Schedule entry updated.");
+});
+var deleteScheduleEntry = asyncHandler(async (req, res) => {
+  const entry = await ScheduledInvoice.findByIdAndDelete(req.params.id);
+  if (!entry) throw ApiError.notFound("Schedule entry not found.");
+  sendSuccess(res, null, "Removed from the billing schedule.");
+});
+var raiseScheduleEntry = asyncHandler(async (req, res) => {
+  const result = await raiseScheduledInvoice(req.params.id, req.body);
+  sendCreated(res, result, `Invoice ${result.invoice.invoiceNumber} raised.`);
+});
+
+// src/validators/schedule.validator.ts
+var import_zod6 = require("zod");
+var scheduleInputSchema = import_zod6.z.object({
+  clientId: import_zod6.z.string().min(1, "Client is required."),
+  title: import_zod6.z.string().trim().min(1, "Say what this invoice is for.").max(200),
+  amount: import_zod6.z.coerce.number().min(0, "Amount cannot be negative."),
+  raiseOn: import_zod6.z.coerce.date({ message: "Enter the date to raise this invoice." }),
+  notes: import_zod6.z.string().trim().optional().default("")
+});
+var scheduleUpdateSchema = import_zod6.z.object({
+  title: import_zod6.z.string().trim().min(1).max(200).optional(),
+  amount: import_zod6.z.coerce.number().min(0).optional(),
+  raiseOn: import_zod6.z.coerce.date().optional(),
+  notes: import_zod6.z.string().trim().optional(),
+  status: import_zod6.z.enum(["planned", "skipped"]).optional()
+});
+var scheduleRaiseSchema = import_zod6.z.object({
+  invoiceNumber: import_zod6.z.string().trim().max(80, "Invoice number is too long.").optional(),
+  invoiceDate: import_zod6.z.coerce.date().optional(),
+  dueDate: import_zod6.z.coerce.date().optional(),
+  amount: import_zod6.z.coerce.number().positive("Amount must be greater than zero.").optional()
+});
+
+// src/routes/schedule.routes.ts
 var router12 = (0, import_express12.Router)();
-router12.use("/auth", auth_routes_default);
-router12.use(requireAuth);
-router12.use("/clients", client_routes_default);
-router12.use("/invoices", invoice_routes_default);
-router12.use("/payments", payment_routes_default);
-router12.use("/dashboard", dashboard_routes_default);
-router12.use("/overdue", overdue_routes_default);
-router12.use("/upcoming-dues", upcoming_routes_default);
-router12.use("/reports", report_routes_default);
-router12.use("/import", import_routes_default);
-router12.use("/export", export_routes_default);
-router12.use("/settings", settings_routes_default);
-var routes_default = router12;
+router12.get("/", listSchedule);
+router12.post("/", validate(scheduleInputSchema), createScheduleEntry);
+router12.put("/:id", validate(scheduleUpdateSchema), updateScheduleEntry);
+router12.delete("/:id", deleteScheduleEntry);
+router12.post("/:id/raise", validate(scheduleRaiseSchema), raiseScheduleEntry);
+var schedule_routes_default = router12;
+
+// src/routes/index.ts
+var router13 = (0, import_express13.Router)();
+router13.use("/auth", auth_routes_default);
+router13.use(requireAuth);
+router13.use("/clients", client_routes_default);
+router13.use("/invoices", invoice_routes_default);
+router13.use("/payments", payment_routes_default);
+router13.use("/dashboard", dashboard_routes_default);
+router13.use("/overdue", overdue_routes_default);
+router13.use("/upcoming-dues", upcoming_routes_default);
+router13.use("/reports", report_routes_default);
+router13.use("/import", import_routes_default);
+router13.use("/export", export_routes_default);
+router13.use("/settings", settings_routes_default);
+router13.use("/billing-schedule", schedule_routes_default);
+var routes_default = router13;
 
 // src/middleware/error.middleware.ts
-var import_mongoose12 = __toESM(require("mongoose"), 1);
+var import_mongoose13 = __toESM(require("mongoose"), 1);
 function notFoundMiddleware(req, res) {
   res.status(404).json({ success: false, message: `Route not found: ${req.method} ${req.originalUrl}` });
 }
@@ -1896,7 +2030,7 @@ function errorMiddleware(err, _req, res, _next) {
     res.status(err.statusCode).json({ success: false, message: err.message, errors: err.errors });
     return;
   }
-  if (err instanceof import_mongoose12.default.Error.ValidationError) {
+  if (err instanceof import_mongoose13.default.Error.ValidationError) {
     const errors = {};
     for (const [field, validatorError] of Object.entries(err.errors)) {
       errors[field] = validatorError.message;
@@ -1904,7 +2038,7 @@ function errorMiddleware(err, _req, res, _next) {
     res.status(400).json({ success: false, message: "Validation failed.", errors });
     return;
   }
-  if (err instanceof import_mongoose12.default.Error.CastError) {
+  if (err instanceof import_mongoose13.default.Error.CastError) {
     res.status(400).json({ success: false, message: `Invalid value for field "${err.path}".` });
     return;
   }
@@ -1926,7 +2060,7 @@ function isMongoDuplicateKeyError(err) {
 
 // src/app.ts
 function createApp() {
-  const app = (0, import_express13.default)();
+  const app = (0, import_express14.default)();
   app.disable("x-powered-by");
   app.use((0, import_helmet.default)());
   app.use(
@@ -1936,8 +2070,8 @@ function createApp() {
     })
   );
   app.use((0, import_cookie_parser.default)());
-  app.use(import_express13.default.json({ limit: "2mb" }));
-  app.use(import_express13.default.urlencoded({ extended: true }));
+  app.use(import_express14.default.json({ limit: "2mb" }));
+  app.use(import_express14.default.urlencoded({ extended: true }));
   if (!env.isTest) {
     app.use((0, import_morgan.default)(env.isProduction ? "combined" : "dev"));
   }
@@ -1951,10 +2085,10 @@ function createApp() {
 }
 
 // src/config/db.ts
-var import_mongoose13 = __toESM(require("mongoose"), 1);
+var import_mongoose14 = __toESM(require("mongoose"), 1);
 var memoryServerHandle = null;
 async function connectDatabase() {
-  if (import_mongoose13.default.connection.readyState === 1) return;
+  if (import_mongoose14.default.connection.readyState === 1) return;
   let uri = env.mongodbUri;
   if (!uri) {
     if (env.isProduction) {
@@ -1966,8 +2100,8 @@ async function connectDatabase() {
     uri = replSet.getUri();
     console.log("[db] MONGODB_URI not set \u2014 started an in-memory MongoDB replica set for local development.");
   }
-  import_mongoose13.default.set("strictQuery", true);
-  await import_mongoose13.default.connect(uri);
+  import_mongoose14.default.set("strictQuery", true);
+  await import_mongoose14.default.connect(uri);
   console.log(`[db] Connected to MongoDB (${env.isProduction ? "production" : "development"} mode).`);
 }
 
