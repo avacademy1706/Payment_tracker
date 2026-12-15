@@ -16,6 +16,14 @@ export const InvoicePrintView = React.forwardRef<HTMLDivElement, InvoicePrintVie
 ) {
   const client = invoice.client as InvoiceClientRef;
 
+  // An invoice's note says what it is actually for, optionally led by a
+  // "[Project]" label. A client can hold several kinds of work, so that note
+  // (not the client's general service) is what belongs on the invoice.
+  const labelMatch = invoice.notes?.match(/^\[([^\]]+)\]\s*/);
+  const noteText = invoice.notes ? invoice.notes.slice(labelMatch?.[0].length ?? 0).trim() : "";
+  const serviceLabel = labelMatch?.[1] ?? client.service;
+  const description = noteText || `${client.service || "Service"} — ${billingMonthLabel(invoice.billingMonth)}`;
+
   return (
     <div ref={ref} className="mx-auto max-w-2xl bg-white p-8 text-sm text-slate-900 print:p-0">
       <div className="flex items-start justify-between border-b pb-6">
@@ -50,7 +58,7 @@ export const InvoicePrintView = React.forwardRef<HTMLDivElement, InvoicePrintVie
         </div>
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Billing Details</p>
-          <p className="mt-1 text-slate-600">Service: {client.service || "—"}</p>
+          <p className="mt-1 text-slate-600">Service: {serviceLabel || "—"}</p>
           <p className="text-slate-600">Billing Month: {billingMonthLabel(invoice.billingMonth)}</p>
         </div>
       </div>
@@ -64,9 +72,7 @@ export const InvoicePrintView = React.forwardRef<HTMLDivElement, InvoicePrintVie
         </thead>
         <tbody>
           <tr className="border-b">
-            <td className="py-3 pl-2">
-              {client.service || "Service"} — {billingMonthLabel(invoice.billingMonth)}
-            </td>
+            <td className="py-3 pl-2 pr-6">{description}</td>
             <td className="py-3 pr-2 text-right">{formatCurrency(invoice.amountDue, true)}</td>
           </tr>
         </tbody>
@@ -115,15 +121,8 @@ export const InvoicePrintView = React.forwardRef<HTMLDivElement, InvoicePrintVie
         </div>
       )}
 
-      {invoice.notes && (
-        <div className="mt-6 border-t pt-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Notes</p>
-          <p className="mt-1 text-slate-600">{invoice.notes}</p>
-        </div>
-      )}
-
       {settings?.defaultPaymentTerms && (
-        <p className="mt-8 text-center text-xs text-slate-400">{settings.defaultPaymentTerms}</p>
+        <p className="mt-8 whitespace-pre-line border-t pt-4 text-center text-xs text-slate-500">{settings.defaultPaymentTerms}</p>
       )}
     </div>
   );
