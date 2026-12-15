@@ -22,6 +22,7 @@ export interface Invoice {
   balance: number;
   status: PaymentStatus;
   notes?: string;
+  isAdBudget?: boolean;
   isArchived: boolean;
   createdAt: string;
   updatedAt: string;
@@ -35,4 +36,5 @@ export interface InvoiceInput {
   dueDate?: string;
   amountDue: number;
   notes?: string;
+  isAdBudget?: boolean;
 }

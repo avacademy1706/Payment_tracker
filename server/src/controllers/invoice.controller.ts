@@ -132,6 +132,7 @@ export const createInvoice = asyncHandler(async (req: Request, res: Response) =>
     amountDue: input.amountDue,
     amountPaid: 0,
     notes: input.notes,
+    isAdBudget: input.isAdBudget,
   });
 
   sendCreated(res, withComputedFields(invoice.toObject()), "Invoice created successfully.");

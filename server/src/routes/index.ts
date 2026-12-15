@@ -12,6 +12,7 @@ import importRoutes from "./import.routes";
 import exportRoutes from "./export.routes";
 import settingsRoutes from "./settings.routes";
 import scheduleRoutes from "./schedule.routes";
+import adSpendRoutes from "./adSpend.routes";
 
 const router = Router();
 
@@ -31,5 +32,6 @@ router.use("/import", importRoutes);
 router.use("/export", exportRoutes);
 router.use("/settings", settingsRoutes);
 router.use("/billing-schedule", scheduleRoutes);
+router.use("/ad-spend", adSpendRoutes);
 
 export default router;

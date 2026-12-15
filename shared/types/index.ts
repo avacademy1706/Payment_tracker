@@ -6,3 +6,4 @@ export * from "./dashboard";
 export * from "./api";
 export * from "./settings";
 export * from "./schedule";
+export * from "./adSpend";

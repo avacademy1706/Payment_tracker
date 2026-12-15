@@ -16,6 +16,11 @@ export interface InvoiceAttrs {
    */
   amountPaid: number;
   notes?: string;
+  /**
+   * True when this invoice is ad budget: money the client hands over for us
+   * to spend on ad platforms for them, tracked against AdSpend entries.
+   */
+  isAdBudget: boolean;
   isArchived: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -34,6 +39,7 @@ const invoiceSchema = new Schema<InvoiceAttrs, InvoiceModel>(
     amountDue: { type: Number, required: true, min: 0 },
     amountPaid: { type: Number, required: true, min: 0, default: 0 },
     notes: { type: String, trim: true, default: "" },
+    isAdBudget: { type: Boolean, default: false },
     isArchived: { type: Boolean, default: false },
   },
   { timestamps: true }

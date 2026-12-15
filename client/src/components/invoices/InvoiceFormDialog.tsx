@@ -27,6 +27,7 @@ const schema = z.object({
   amountDue: z.coerce.number().positive("Amount due must be greater than zero."),
   dueDate: z.string().optional(),
   notes: z.string().optional(),
+  isAdBudget: z.boolean().optional(),
 });
 type FormValues = z.infer<typeof schema>;
 
@@ -64,7 +65,7 @@ export function InvoiceFormDialog({ open, onOpenChange, defaultClientId }: Invoi
 
   React.useEffect(() => {
     if (open) {
-      reset({ clientId: defaultClientId ?? "", invoiceNumber: "", billingMonth: currentMonthValue(), amountDue: 0, dueDate: "", notes: "" });
+      reset({ clientId: defaultClientId ?? "", invoiceNumber: "", billingMonth: currentMonthValue(), amountDue: 0, dueDate: "", notes: "", isAdBudget: false });
     }
   }, [open, defaultClientId, reset]);
 
@@ -83,6 +84,7 @@ export function InvoiceFormDialog({ open, onOpenChange, defaultClientId }: Invoi
         amountDue: values.amountDue,
         dueDate: values.dueDate ? new Date(values.dueDate).toISOString() : undefined,
         notes: values.notes,
+        isAdBudget: values.isAdBudget,
       });
       onOpenChange(false);
     } catch (error) {
@@ -152,6 +154,13 @@ export function InvoiceFormDialog({ open, onOpenChange, defaultClientId }: Invoi
               <Label htmlFor="notes">Notes</Label>
               <Textarea id="notes" rows={2} {...register("notes")} />
             </div>
+            <label className="flex items-start gap-2 text-sm sm:col-span-2">
+              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[hsl(var(--primary))]" {...register("isAdBudget")} />
+              <span>
+                This is ad budget
+                <span className="block text-xs text-muted-foreground">Money the client gives you to spend on ads for them. It is tracked on the Ad Spend page.</span>
+              </span>
+            </label>
           </div>
 
           <DialogFooter>

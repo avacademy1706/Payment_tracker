@@ -12,6 +12,7 @@ export const invoiceInputSchema = z.object({
   dueDate: z.coerce.date().optional(),
   amountDue: z.coerce.number().positive("Amount due must be greater than zero."),
   notes: z.string().trim().optional().default(""),
+  isAdBudget: z.boolean().optional().default(false),
 });
 
 export const invoiceUpdateSchema = z.object({
@@ -20,6 +21,7 @@ export const invoiceUpdateSchema = z.object({
   dueDate: z.coerce.date().optional(),
   amountDue: z.coerce.number().positive("Amount due must be greater than zero.").optional(),
   notes: z.string().trim().optional(),
+  isAdBudget: z.boolean().optional(),
 });
 
 export const invoiceQuerySchema = z.object({

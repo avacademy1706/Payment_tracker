@@ -35,7 +35,7 @@ __export(vercel_exports, {
 module.exports = __toCommonJS(vercel_exports);
 
 // src/app.ts
-var import_express14 = __toESM(require("express"), 1);
+var import_express15 = __toESM(require("express"), 1);
 var import_cors = __toESM(require("cors"), 1);
 var import_helmet = __toESM(require("helmet"), 1);
 var import_morgan = __toESM(require("morgan"), 1);
@@ -66,7 +66,7 @@ var env = {
 };
 
 // src/routes/index.ts
-var import_express13 = require("express");
+var import_express14 = require("express");
 
 // src/services/token.service.ts
 var import_jsonwebtoken = __toESM(require("jsonwebtoken"), 1);
@@ -312,6 +312,7 @@ var invoiceSchema = new import_mongoose3.Schema(
     amountDue: { type: Number, required: true, min: 0 },
     amountPaid: { type: Number, required: true, min: 0, default: 0 },
     notes: { type: String, trim: true, default: "" },
+    isAdBudget: { type: Boolean, default: false },
     isArchived: { type: Boolean, default: false }
   },
   { timestamps: true }
@@ -729,7 +730,8 @@ var createInvoice = asyncHandler(async (req, res) => {
     dueDate,
     amountDue: input.amountDue,
     amountPaid: 0,
-    notes: input.notes
+    notes: input.notes,
+    isAdBudget: input.isAdBudget
   });
   sendCreated(res, withComputedFields(invoice.toObject()), "Invoice created successfully.");
 });
@@ -772,14 +774,16 @@ var invoiceInputSchema = import_zod3.z.object({
   invoiceDate: import_zod3.z.coerce.date().optional(),
   dueDate: import_zod3.z.coerce.date().optional(),
   amountDue: import_zod3.z.coerce.number().positive("Amount due must be greater than zero."),
-  notes: import_zod3.z.string().trim().optional().default("")
+  notes: import_zod3.z.string().trim().optional().default(""),
+  isAdBudget: import_zod3.z.boolean().optional().default(false)
 });
 var invoiceUpdateSchema = import_zod3.z.object({
   clientId: import_zod3.z.string().min(1).optional(),
   invoiceDate: import_zod3.z.coerce.date().optional(),
   dueDate: import_zod3.z.coerce.date().optional(),
   amountDue: import_zod3.z.coerce.number().positive("Amount due must be greater than zero.").optional(),
-  notes: import_zod3.z.string().trim().optional()
+  notes: import_zod3.z.string().trim().optional(),
+  isAdBudget: import_zod3.z.boolean().optional()
 });
 var invoiceQuerySchema = import_zod3.z.object({
   page: import_zod3.z.coerce.number().int().min(1).optional(),
@@ -2003,25 +2007,121 @@ router12.delete("/:id", deleteScheduleEntry);
 router12.post("/:id/raise", validate(scheduleRaiseSchema), raiseScheduleEntry);
 var schedule_routes_default = router12;
 
-// src/routes/index.ts
+// src/routes/adSpend.routes.ts
+var import_express13 = require("express");
+
+// src/models/AdSpend.ts
+var import_mongoose13 = require("mongoose");
+var AD_PLATFORMS = ["Google Ads", "Meta Ads", "Other"];
+var adSpendSchema = new import_mongoose13.Schema(
+  {
+    client: { type: import_mongoose13.Schema.Types.ObjectId, ref: "Client", required: true, index: true },
+    amount: { type: Number, required: true, min: 0.01 },
+    spentOn: { type: Date, required: true, index: true },
+    platform: { type: String, enum: AD_PLATFORMS, required: true },
+    reference: { type: String, trim: true, default: "" },
+    notes: { type: String, trim: true, default: "" }
+  },
+  { timestamps: true }
+);
+var AdSpend = (0, import_mongoose13.model)("AdSpend", adSpendSchema, "adspends");
+
+// src/services/adSpend.service.ts
+async function getAdBudgetSummary() {
+  const [budgets, spends] = await Promise.all([
+    Invoice.aggregate([
+      { $match: { isArchived: false, isAdBudget: true } },
+      { $group: { _id: "$client", billed: { $sum: "$amountDue" }, received: { $sum: "$amountPaid" } } }
+    ]),
+    AdSpend.aggregate([{ $group: { _id: "$client", spent: { $sum: "$amount" } } }])
+  ]);
+  const rows = /* @__PURE__ */ new Map();
+  const row = (id) => {
+    const key = String(id);
+    if (!rows.has(key)) rows.set(key, { billed: 0, received: 0, spent: 0 });
+    return rows.get(key);
+  };
+  for (const b of budgets) Object.assign(row(b._id), { billed: b.billed, received: b.received });
+  for (const s of spends) row(s._id).spent = s.spent;
+  const clients = await Client.find({ _id: { $in: [...rows.keys()] } }).select("clientId name").lean();
+  return clients.map((c) => {
+    const r = rows.get(String(c._id));
+    return {
+      client: { _id: String(c._id), clientId: c.clientId, name: c.name },
+      budgetBilled: roundCurrency(r.billed),
+      budgetReceived: roundCurrency(r.received),
+      spent: roundCurrency(r.spent),
+      balance: roundCurrency(r.received - r.spent)
+    };
+  }).sort((a, b) => a.client.name.localeCompare(b.client.name));
+}
+
+// src/controllers/adSpend.controller.ts
+var listAdSpend = asyncHandler(async (_req, res) => {
+  const [summary, items] = await Promise.all([
+    getAdBudgetSummary(),
+    AdSpend.find().populate("client", "clientId name").sort({ spentOn: -1, createdAt: -1 }).lean()
+  ]);
+  sendSuccess(res, { summary, items });
+});
+var createAdSpend = asyncHandler(async (req, res) => {
+  const input = req.body;
+  const client = await Client.findById(input.clientId);
+  if (!client) throw ApiError.badRequest("Selected client does not exist.");
+  const entry = await AdSpend.create({
+    client: client._id,
+    amount: input.amount,
+    spentOn: input.spentOn,
+    platform: input.platform,
+    reference: input.reference,
+    notes: input.notes
+  });
+  sendCreated(res, entry, "Ad spend recorded.");
+});
+var deleteAdSpend = asyncHandler(async (req, res) => {
+  const entry = await AdSpend.findByIdAndDelete(req.params.id);
+  if (!entry) throw ApiError.notFound("Ad spend entry not found.");
+  sendSuccess(res, null, "Ad spend entry removed.");
+});
+
+// src/validators/adSpend.validator.ts
+var import_zod7 = require("zod");
+var adSpendInputSchema = import_zod7.z.object({
+  clientId: import_zod7.z.string().min(1, "Client is required."),
+  amount: import_zod7.z.coerce.number().positive("Amount must be greater than zero."),
+  spentOn: import_zod7.z.coerce.date({ message: "Enter the date of the payment." }),
+  platform: import_zod7.z.enum(AD_PLATFORMS),
+  reference: import_zod7.z.string().trim().optional().default(""),
+  notes: import_zod7.z.string().trim().optional().default("")
+});
+
+// src/routes/adSpend.routes.ts
 var router13 = (0, import_express13.Router)();
-router13.use("/auth", auth_routes_default);
-router13.use(requireAuth);
-router13.use("/clients", client_routes_default);
-router13.use("/invoices", invoice_routes_default);
-router13.use("/payments", payment_routes_default);
-router13.use("/dashboard", dashboard_routes_default);
-router13.use("/overdue", overdue_routes_default);
-router13.use("/upcoming-dues", upcoming_routes_default);
-router13.use("/reports", report_routes_default);
-router13.use("/import", import_routes_default);
-router13.use("/export", export_routes_default);
-router13.use("/settings", settings_routes_default);
-router13.use("/billing-schedule", schedule_routes_default);
-var routes_default = router13;
+router13.get("/", listAdSpend);
+router13.post("/", validate(adSpendInputSchema), createAdSpend);
+router13.delete("/:id", deleteAdSpend);
+var adSpend_routes_default = router13;
+
+// src/routes/index.ts
+var router14 = (0, import_express14.Router)();
+router14.use("/auth", auth_routes_default);
+router14.use(requireAuth);
+router14.use("/clients", client_routes_default);
+router14.use("/invoices", invoice_routes_default);
+router14.use("/payments", payment_routes_default);
+router14.use("/dashboard", dashboard_routes_default);
+router14.use("/overdue", overdue_routes_default);
+router14.use("/upcoming-dues", upcoming_routes_default);
+router14.use("/reports", report_routes_default);
+router14.use("/import", import_routes_default);
+router14.use("/export", export_routes_default);
+router14.use("/settings", settings_routes_default);
+router14.use("/billing-schedule", schedule_routes_default);
+router14.use("/ad-spend", adSpend_routes_default);
+var routes_default = router14;
 
 // src/middleware/error.middleware.ts
-var import_mongoose13 = __toESM(require("mongoose"), 1);
+var import_mongoose14 = __toESM(require("mongoose"), 1);
 function notFoundMiddleware(req, res) {
   res.status(404).json({ success: false, message: `Route not found: ${req.method} ${req.originalUrl}` });
 }
@@ -2030,7 +2130,7 @@ function errorMiddleware(err, _req, res, _next) {
     res.status(err.statusCode).json({ success: false, message: err.message, errors: err.errors });
     return;
   }
-  if (err instanceof import_mongoose13.default.Error.ValidationError) {
+  if (err instanceof import_mongoose14.default.Error.ValidationError) {
     const errors = {};
     for (const [field, validatorError] of Object.entries(err.errors)) {
       errors[field] = validatorError.message;
@@ -2038,7 +2138,7 @@ function errorMiddleware(err, _req, res, _next) {
     res.status(400).json({ success: false, message: "Validation failed.", errors });
     return;
   }
-  if (err instanceof import_mongoose13.default.Error.CastError) {
+  if (err instanceof import_mongoose14.default.Error.CastError) {
     res.status(400).json({ success: false, message: `Invalid value for field "${err.path}".` });
     return;
   }
@@ -2060,7 +2160,7 @@ function isMongoDuplicateKeyError(err) {
 
 // src/app.ts
 function createApp() {
-  const app = (0, import_express14.default)();
+  const app = (0, import_express15.default)();
   app.disable("x-powered-by");
   app.use((0, import_helmet.default)());
   app.use(
@@ -2070,8 +2170,8 @@ function createApp() {
     })
   );
   app.use((0, import_cookie_parser.default)());
-  app.use(import_express14.default.json({ limit: "2mb" }));
-  app.use(import_express14.default.urlencoded({ extended: true }));
+  app.use(import_express15.default.json({ limit: "2mb" }));
+  app.use(import_express15.default.urlencoded({ extended: true }));
   if (!env.isTest) {
     app.use((0, import_morgan.default)(env.isProduction ? "combined" : "dev"));
   }
@@ -2085,10 +2185,10 @@ function createApp() {
 }
 
 // src/config/db.ts
-var import_mongoose14 = __toESM(require("mongoose"), 1);
+var import_mongoose15 = __toESM(require("mongoose"), 1);
 var memoryServerHandle = null;
 async function connectDatabase() {
-  if (import_mongoose14.default.connection.readyState === 1) return;
+  if (import_mongoose15.default.connection.readyState === 1) return;
   let uri = env.mongodbUri;
   if (!uri) {
     if (env.isProduction) {
@@ -2100,8 +2200,8 @@ async function connectDatabase() {
     uri = replSet.getUri();
     console.log("[db] MONGODB_URI not set \u2014 started an in-memory MongoDB replica set for local development.");
   }
-  import_mongoose14.default.set("strictQuery", true);
-  await import_mongoose14.default.connect(uri);
+  import_mongoose15.default.set("strictQuery", true);
+  await import_mongoose15.default.connect(uri);
   console.log(`[db] Connected to MongoDB (${env.isProduction ? "production" : "development"} mode).`);
 }
 
