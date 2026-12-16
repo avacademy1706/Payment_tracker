@@ -365,6 +365,24 @@ var paymentSchema = new import_mongoose5.Schema(
 );
 var Payment = (0, import_mongoose5.model)("Payment", paymentSchema, "payments");
 
+// src/models/AdSpend.ts
+var import_mongoose6 = require("mongoose");
+var AD_PLATFORMS = ["Google Ads", "Meta Ads", "Other"];
+var AD_SPEND_PAYERS = ["Plexus", "Client"];
+var adSpendSchema = new import_mongoose6.Schema(
+  {
+    client: { type: import_mongoose6.Schema.Types.ObjectId, ref: "Client", required: true, index: true },
+    amount: { type: Number, required: true, min: 0.01 },
+    spentOn: { type: Date, required: true, index: true },
+    platform: { type: String, enum: AD_PLATFORMS, required: true },
+    paidBy: { type: String, enum: AD_SPEND_PAYERS, default: "Plexus" },
+    reference: { type: String, trim: true, default: "" },
+    notes: { type: String, trim: true, default: "" }
+  },
+  { timestamps: true }
+);
+var AdSpend = (0, import_mongoose6.model)("AdSpend", adSpendSchema, "adspends");
+
 // src/services/status.service.ts
 function computeStatus(amountDue, amountPaid, dueDate, now = /* @__PURE__ */ new Date()) {
   const balance = roundCurrency(amountDue - amountPaid);
@@ -397,6 +415,7 @@ var EMPTY_SUMMARY = {
   totalOutstanding: 0,
   totalPaid: 0,
   totalBilled: 0,
+  adSpend: 0,
   lastPaymentDate: null,
   currentMonthStatus: null
 };
@@ -405,7 +424,7 @@ async function getClientFinancialSummaries(clientIds) {
   if (clientIds.length === 0) return summaries;
   const now = /* @__PURE__ */ new Date();
   const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const [invoiceAgg, lastPayments] = await Promise.all([
+  const [invoiceAgg, lastPayments, adSpendAgg] = await Promise.all([
     Invoice.aggregate([
       { $match: { client: { $in: clientIds }, isArchived: false } },
       {
@@ -421,6 +440,10 @@ async function getClientFinancialSummaries(clientIds) {
       { $match: { client: { $in: clientIds }, isVoided: false } },
       { $sort: { paymentDate: -1 } },
       { $group: { _id: "$client", lastPaymentDate: { $first: "$paymentDate" } } }
+    ]),
+    AdSpend.aggregate([
+      { $match: { client: { $in: clientIds }, paidBy: { $ne: "Client" } } },
+      { $group: { _id: "$client", adSpend: { $sum: "$amount" } } }
     ])
   ]);
   const currentMonthInvoices = await Invoice.find({
@@ -443,6 +466,10 @@ async function getClientFinancialSummaries(clientIds) {
     const key = row._id.toString();
     summaries.set(key, { ...summaries.get(key), lastPaymentDate: row.lastPaymentDate });
   }
+  for (const row of adSpendAgg) {
+    const key = row._id.toString();
+    summaries.set(key, { ...summaries.get(key), adSpend: roundCurrency(row.adSpend) });
+  }
   for (const inv of currentMonthInvoices) {
     const key = inv.client.toString();
     const status = computeStatus(inv.amountDue, inv.amountPaid, inv.dueDate, now);
@@ -452,7 +479,7 @@ async function getClientFinancialSummaries(clientIds) {
 }
 
 // src/services/invoice.service.ts
-var import_mongoose6 = __toESM(require("mongoose"), 1);
+var import_mongoose7 = __toESM(require("mongoose"), 1);
 function withInvoiceComputedFields(invoice, now = /* @__PURE__ */ new Date()) {
   const balance = Math.max(0, roundCurrency(invoice.amountDue - invoice.amountPaid));
   const status = computeStatus(invoice.amountDue, invoice.amountPaid, new Date(invoice.dueDate), now);
@@ -460,7 +487,7 @@ function withInvoiceComputedFields(invoice, now = /* @__PURE__ */ new Date()) {
 }
 async function recalculateInvoice(invoiceId, session) {
   const [agg] = await Payment.aggregate([
-    { $match: { invoice: new import_mongoose6.default.Types.ObjectId(invoiceId), isVoided: false } },
+    { $match: { invoice: new import_mongoose7.default.Types.ObjectId(invoiceId), isVoided: false } },
     { $group: { _id: "$invoice", total: { $sum: "$amount" } } }
   ]).session(session ?? null);
   const amountPaid = roundCurrency(agg?.total ?? 0);
@@ -633,7 +660,7 @@ var client_routes_default = router2;
 var import_express3 = require("express");
 
 // src/controllers/invoice.controller.ts
-var import_mongoose7 = __toESM(require("mongoose"), 1);
+var import_mongoose8 = __toESM(require("mongoose"), 1);
 
 // src/services/invoiceNumber.service.ts
 async function generateInvoiceNumber(date = /* @__PURE__ */ new Date()) {
@@ -649,7 +676,7 @@ var listInvoices = asyncHandler(async (req, res) => {
   const now = /* @__PURE__ */ new Date();
   const match = { isArchived: false };
   if (req.query.clientId) {
-    match.client = new import_mongoose7.default.Types.ObjectId(req.query.clientId);
+    match.client = new import_mongoose8.default.Types.ObjectId(req.query.clientId);
   }
   if (req.query.billingMonth) {
     match.billingMonth = req.query.billingMonth;
@@ -812,12 +839,12 @@ var invoice_routes_default = router3;
 var import_express4 = require("express");
 
 // src/controllers/payment.controller.ts
-var import_mongoose9 = __toESM(require("mongoose"), 1);
+var import_mongoose10 = __toESM(require("mongoose"), 1);
 
 // src/services/payment.service.ts
-var import_mongoose8 = __toESM(require("mongoose"), 1);
+var import_mongoose9 = __toESM(require("mongoose"), 1);
 async function recordPayment(input, createdBy) {
-  const session = await import_mongoose8.default.startSession();
+  const session = await import_mongoose9.default.startSession();
   try {
     let result;
     await session.withTransaction(async () => {
@@ -842,7 +869,7 @@ async function recordPayment(input, createdBy) {
             paymentMode: input.paymentMode,
             transactionReference: input.transactionReference,
             remarks: input.remarks,
-            createdBy: createdBy ? new import_mongoose8.default.Types.ObjectId(createdBy) : void 0
+            createdBy: createdBy ? new import_mongoose9.default.Types.ObjectId(createdBy) : void 0
           }
         ],
         { session }
@@ -856,7 +883,7 @@ async function recordPayment(input, createdBy) {
   }
 }
 async function voidPayment(paymentId) {
-  const session = await import_mongoose8.default.startSession();
+  const session = await import_mongoose9.default.startSession();
   try {
     let result;
     await session.withTransaction(async () => {
@@ -875,7 +902,7 @@ async function voidPayment(paymentId) {
   }
 }
 async function updatePayment(paymentId, updates) {
-  const session = await import_mongoose8.default.startSession();
+  const session = await import_mongoose9.default.startSession();
   try {
     let result;
     await session.withTransaction(async () => {
@@ -920,8 +947,8 @@ var createPayment = asyncHandler(async (req, res) => {
 var listPayments = asyncHandler(async (req, res) => {
   const pagination = getPagination(req);
   const filter = { isVoided: false };
-  if (req.query.clientId) filter.client = new import_mongoose9.default.Types.ObjectId(req.query.clientId);
-  if (req.query.invoiceId) filter.invoice = new import_mongoose9.default.Types.ObjectId(req.query.invoiceId);
+  if (req.query.clientId) filter.client = new import_mongoose10.default.Types.ObjectId(req.query.clientId);
+  if (req.query.invoiceId) filter.invoice = new import_mongoose10.default.Types.ObjectId(req.query.invoiceId);
   if (req.query.paymentMode) filter.paymentMode = req.query.paymentMode;
   if (req.query.dateFrom || req.query.dateTo) {
     filter.paymentDate = {
@@ -1309,7 +1336,7 @@ var import_express9 = require("express");
 
 // src/services/excelImport.service.ts
 var XLSX = __toESM(require("xlsx"), 1);
-var import_mongoose10 = __toESM(require("mongoose"), 1);
+var import_mongoose11 = __toESM(require("mongoose"), 1);
 
 // src/utils/excelParsing.ts
 var MONTH_NAMES = [
@@ -1535,7 +1562,7 @@ async function commitImport(parseResult) {
     clientsCreated: 0
   };
   if (validRows.length === 0) return summary;
-  const session = await import_mongoose10.default.startSession();
+  const session = await import_mongoose11.default.startSession();
   try {
     await session.withTransaction(async () => {
       let imported = 0;
@@ -1819,8 +1846,8 @@ var export_routes_default = router10;
 var import_express11 = require("express");
 
 // src/models/Settings.ts
-var import_mongoose11 = require("mongoose");
-var settingsSchema = new import_mongoose11.Schema(
+var import_mongoose12 = require("mongoose");
+var settingsSchema = new import_mongoose12.Schema(
   {
     businessName: { type: String, required: true, default: "My Business" },
     businessEmail: { type: String, default: "" },
@@ -1834,7 +1861,7 @@ var settingsSchema = new import_mongoose11.Schema(
   },
   { timestamps: { createdAt: false, updatedAt: true } }
 );
-var Settings = (0, import_mongoose11.model)("Settings", settingsSchema, "settings");
+var Settings = (0, import_mongoose12.model)("Settings", settingsSchema, "settings");
 var SETTINGS_SINGLETON_FILTER = {};
 async function getOrCreateSettings() {
   const existing = await Settings.findOne(SETTINGS_SINGLETON_FILTER);
@@ -1878,21 +1905,21 @@ var settings_routes_default = router11;
 var import_express12 = require("express");
 
 // src/models/ScheduledInvoice.ts
-var import_mongoose12 = require("mongoose");
+var import_mongoose13 = require("mongoose");
 var SCHEDULE_STATUSES = ["planned", "raised", "skipped"];
-var scheduledInvoiceSchema = new import_mongoose12.Schema(
+var scheduledInvoiceSchema = new import_mongoose13.Schema(
   {
-    client: { type: import_mongoose12.Schema.Types.ObjectId, ref: "Client", required: true, index: true },
+    client: { type: import_mongoose13.Schema.Types.ObjectId, ref: "Client", required: true, index: true },
     title: { type: String, required: true, trim: true },
     amount: { type: Number, required: true, min: 0 },
     raiseOn: { type: Date, required: true, index: true },
     notes: { type: String, trim: true, default: "" },
     status: { type: String, enum: SCHEDULE_STATUSES, default: "planned", index: true },
-    invoice: { type: import_mongoose12.Schema.Types.ObjectId, ref: "Invoice" }
+    invoice: { type: import_mongoose13.Schema.Types.ObjectId, ref: "Invoice" }
   },
   { timestamps: true }
 );
-var ScheduledInvoice = (0, import_mongoose12.model)(
+var ScheduledInvoice = (0, import_mongoose13.model)(
   "ScheduledInvoice",
   scheduledInvoiceSchema,
   "scheduledinvoices"
@@ -2010,22 +2037,6 @@ var schedule_routes_default = router12;
 // src/routes/adSpend.routes.ts
 var import_express13 = require("express");
 
-// src/models/AdSpend.ts
-var import_mongoose13 = require("mongoose");
-var AD_PLATFORMS = ["Google Ads", "Meta Ads", "Other"];
-var adSpendSchema = new import_mongoose13.Schema(
-  {
-    client: { type: import_mongoose13.Schema.Types.ObjectId, ref: "Client", required: true, index: true },
-    amount: { type: Number, required: true, min: 0.01 },
-    spentOn: { type: Date, required: true, index: true },
-    platform: { type: String, enum: AD_PLATFORMS, required: true },
-    reference: { type: String, trim: true, default: "" },
-    notes: { type: String, trim: true, default: "" }
-  },
-  { timestamps: true }
-);
-var AdSpend = (0, import_mongoose13.model)("AdSpend", adSpendSchema, "adspends");
-
 // src/services/adSpend.service.ts
 async function getAdBudgetSummary() {
   const [budgets, spends] = await Promise.all([
@@ -2033,16 +2044,25 @@ async function getAdBudgetSummary() {
       { $match: { isArchived: false, isAdBudget: true } },
       { $group: { _id: "$client", billed: { $sum: "$amountDue" }, received: { $sum: "$amountPaid" } } }
     ]),
-    AdSpend.aggregate([{ $group: { _id: "$client", spent: { $sum: "$amount" } } }])
+    AdSpend.aggregate([
+      {
+        $group: {
+          _id: "$client",
+          // Entries saved before paidBy existed have no value and were all paid by us.
+          spent: { $sum: { $cond: [{ $eq: ["$paidBy", "Client"] }, 0, "$amount"] } },
+          clientPaid: { $sum: { $cond: [{ $eq: ["$paidBy", "Client"] }, "$amount", 0] } }
+        }
+      }
+    ])
   ]);
   const rows = /* @__PURE__ */ new Map();
   const row = (id) => {
     const key = String(id);
-    if (!rows.has(key)) rows.set(key, { billed: 0, received: 0, spent: 0 });
+    if (!rows.has(key)) rows.set(key, { billed: 0, received: 0, spent: 0, clientPaid: 0 });
     return rows.get(key);
   };
   for (const b of budgets) Object.assign(row(b._id), { billed: b.billed, received: b.received });
-  for (const s of spends) row(s._id).spent = s.spent;
+  for (const s of spends) Object.assign(row(s._id), { spent: s.spent, clientPaid: s.clientPaid });
   const clients = await Client.find({ _id: { $in: [...rows.keys()] } }).select("clientId name").lean();
   return clients.map((c) => {
     const r = rows.get(String(c._id));
@@ -2051,6 +2071,7 @@ async function getAdBudgetSummary() {
       budgetBilled: roundCurrency(r.billed),
       budgetReceived: roundCurrency(r.received),
       spent: roundCurrency(r.spent),
+      clientPaid: roundCurrency(r.clientPaid),
       balance: roundCurrency(r.received - r.spent)
     };
   }).sort((a, b) => a.client.name.localeCompare(b.client.name));
@@ -2073,6 +2094,7 @@ var createAdSpend = asyncHandler(async (req, res) => {
     amount: input.amount,
     spentOn: input.spentOn,
     platform: input.platform,
+    paidBy: input.paidBy,
     reference: input.reference,
     notes: input.notes
   });
@@ -2091,6 +2113,7 @@ var adSpendInputSchema = import_zod7.z.object({
   amount: import_zod7.z.coerce.number().positive("Amount must be greater than zero."),
   spentOn: import_zod7.z.coerce.date({ message: "Enter the date of the payment." }),
   platform: import_zod7.z.enum(AD_PLATFORMS),
+  paidBy: import_zod7.z.enum(AD_SPEND_PAYERS).optional().default("Plexus"),
   reference: import_zod7.z.string().trim().optional().default(""),
   notes: import_zod7.z.string().trim().optional().default("")
 });

@@ -28,6 +28,8 @@ export interface ClientInput {
 export interface ClientSummary extends Client {
   totalOutstanding: number;
   totalPaid: number;
+  /** Paid by us to ad platforms for this client. */
+  adSpend: number;
   lastPaymentDate: string | null;
   currentMonthStatus: string | null;
 }

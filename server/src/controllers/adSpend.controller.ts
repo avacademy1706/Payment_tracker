@@ -25,6 +25,7 @@ export const createAdSpend = asyncHandler(async (req: Request, res: Response) =>
     amount: input.amount,
     spentOn: input.spentOn,
     platform: input.platform,
+    paidBy: input.paidBy,
     reference: input.reference,
     notes: input.notes,
   });

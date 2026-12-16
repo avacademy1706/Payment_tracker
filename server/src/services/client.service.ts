@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { Invoice } from "../models/Invoice";
 import { Payment } from "../models/Payment";
+import { AdSpend } from "../models/AdSpend";
 import { computeStatus, roundCurrency } from "./status.service";
 import type { PaymentStatus } from "../../../shared/types/enums";
 
@@ -8,6 +9,8 @@ export interface ClientFinancialSummary {
   totalOutstanding: number;
   totalPaid: number;
   totalBilled: number;
+  /** Paid by us to ad platforms for this client. Excludes what the client paid the platform directly. */
+  adSpend: number;
   lastPaymentDate: Date | null;
   currentMonthStatus: PaymentStatus | null;
 }
@@ -16,6 +19,7 @@ const EMPTY_SUMMARY: ClientFinancialSummary = {
   totalOutstanding: 0,
   totalPaid: 0,
   totalBilled: 0,
+  adSpend: 0,
   lastPaymentDate: null,
   currentMonthStatus: null,
 };
@@ -35,7 +39,7 @@ export async function getClientFinancialSummaries(
   const now = new Date();
   const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
-  const [invoiceAgg, lastPayments] = await Promise.all([
+  const [invoiceAgg, lastPayments, adSpendAgg] = await Promise.all([
     Invoice.aggregate([
       { $match: { client: { $in: clientIds }, isArchived: false } },
       {
@@ -51,6 +55,10 @@ export async function getClientFinancialSummaries(
       { $match: { client: { $in: clientIds }, isVoided: false } },
       { $sort: { paymentDate: -1 } },
       { $group: { _id: "$client", lastPaymentDate: { $first: "$paymentDate" } } },
+    ]),
+    AdSpend.aggregate([
+      { $match: { client: { $in: clientIds }, paidBy: { $ne: "Client" } } },
+      { $group: { _id: "$client", adSpend: { $sum: "$amount" } } },
     ]),
   ]);
 
@@ -76,6 +84,11 @@ export async function getClientFinancialSummaries(
   for (const row of lastPayments) {
     const key = row._id.toString();
     summaries.set(key, { ...summaries.get(key)!, lastPaymentDate: row.lastPaymentDate });
+  }
+
+  for (const row of adSpendAgg) {
+    const key = row._id.toString();
+    summaries.set(key, { ...summaries.get(key)!, adSpend: roundCurrency(row.adSpend) });
   }
 
   for (const inv of currentMonthInvoices) {

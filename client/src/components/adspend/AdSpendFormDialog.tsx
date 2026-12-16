@@ -8,13 +8,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useClients } from "@/hooks/useClients";
 import { useCreateAdSpend } from "@/hooks/useAdSpend";
 import { toDateInputValue } from "@/lib/utils";
-import { AD_PLATFORMS, type AdPlatform } from "@shared/types";
+import { AD_PLATFORMS, type AdPlatform, type AdSpendPayer } from "@shared/types";
 
 export function AdSpendFormDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { data: clients } = useClients({ pageSize: 500, activeOnly: true });
   const create = useCreateAdSpend();
   const [clientId, setClientId] = React.useState("");
   const [platform, setPlatform] = React.useState<AdPlatform>("Google Ads");
+  const [paidBy, setPaidBy] = React.useState<AdSpendPayer>("Plexus");
   const [amount, setAmount] = React.useState("");
   const [spentOn, setSpentOn] = React.useState(toDateInputValue(new Date()));
   const [reference, setReference] = React.useState("");
@@ -24,6 +25,7 @@ export function AdSpendFormDialog({ open, onOpenChange }: { open: boolean; onOpe
     if (open) {
       setClientId("");
       setPlatform("Google Ads");
+      setPaidBy("Plexus");
       setAmount("");
       setSpentOn(toDateInputValue(new Date()));
       setReference("");
@@ -33,7 +35,7 @@ export function AdSpendFormDialog({ open, onOpenChange }: { open: boolean; onOpe
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await create.mutateAsync({ clientId, platform, amount: Number(amount), spentOn, reference, notes });
+    await create.mutateAsync({ clientId, platform, paidBy, amount: Number(amount), spentOn, reference, notes });
     onOpenChange(false);
   };
 
@@ -43,8 +45,8 @@ export function AdSpendFormDialog({ open, onOpenChange }: { open: boolean; onOpe
         <DialogHeader>
           <DialogTitle>Record ad spend</DialogTitle>
           <DialogDescription>
-            A payment you made to Google, Meta or another ad platform for a client. It comes out of that client's ad budget and does not
-            change what the client owes you.
+            A payment to Google, Meta or another ad platform for a client. If Plexus paid, it comes out of that client's ad budget. If the
+            client paid the platform themselves, it is kept for reference only. Neither changes what the client owes you.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
@@ -76,6 +78,18 @@ export function AdSpendFormDialog({ open, onOpenChange }: { open: boolean; onOpe
                       {p}
                     </SelectItem>
                   ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Paid by *</Label>
+              <Select value={paidBy} onValueChange={(v) => setPaidBy(v as AdSpendPayer)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Plexus">Plexus Digitals (our account)</SelectItem>
+                  <SelectItem value="Client">The client, from their own account</SelectItem>
                 </SelectContent>
               </Select>
             </div>

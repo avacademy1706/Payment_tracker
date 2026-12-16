@@ -5,6 +5,7 @@ import { Invoice } from "../../src/models/Invoice";
 import { AdSpend } from "../../src/models/AdSpend";
 import { recordPayment } from "../../src/services/payment.service";
 import { getAdBudgetSummary } from "../../src/services/adSpend.service";
+import { getClientFinancialSummaries } from "../../src/services/client.service";
 
 beforeAll(connectTestDatabase);
 afterAll(disconnectTestDatabase);
@@ -57,6 +58,30 @@ describe("getAdBudgetSummary", () => {
     expect(row.budgetBilled).toBe(10000);
     expect(row.budgetReceived).toBe(0);
     expect(row.balance).toBe(-4000);
+  });
+
+  it("keeps ads the client paid for directly out of our spend and the balance", async () => {
+    const brijman = await makeClient("Brijman Optical", "CL-9104");
+    await AdSpend.create({ client: brijman._id, amount: 3500, spentOn: new Date("2026-12-05"), platform: "Meta Ads", paidBy: "Client" });
+    await AdSpend.create({ client: brijman._id, amount: 3000, spentOn: new Date("2026-12-12"), platform: "Meta Ads", paidBy: "Client" });
+    const mixed = await makeClient("Mixed Co", "CL-9105");
+    await makeInvoice(mixed, "T-ADS-3", 10000, true, 10000);
+    await AdSpend.create({ client: mixed._id, amount: 4000, spentOn: new Date("2026-12-05"), platform: "Meta Ads" });
+    await AdSpend.create({ client: mixed._id, amount: 1500, spentOn: new Date("2026-12-06"), platform: "Meta Ads", paidBy: "Client" });
+
+    const rows = await getAdBudgetSummary();
+    const b = rows.find((r) => r.client.name === "Brijman Optical")!;
+    expect(b.spent).toBe(0);
+    expect(b.clientPaid).toBe(6500);
+    expect(b.balance).toBe(0);
+    const m = rows.find((r) => r.client.name === "Mixed Co")!;
+    expect(m.spent).toBe(4000);
+    expect(m.clientPaid).toBe(1500);
+    expect(m.balance).toBe(6000);
+
+    const summaries = await getClientFinancialSummaries([brijman._id, mixed._id]);
+    expect(summaries.get(brijman._id.toString())!.adSpend).toBe(0);
+    expect(summaries.get(mixed._id.toString())!.adSpend).toBe(4000);
   });
 
   it("leaves out clients with no ad budget and no ad spend", async () => {

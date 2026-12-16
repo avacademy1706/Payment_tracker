@@ -85,13 +85,14 @@ export default function Clients() {
               <TableHead className="text-right">Monthly Fee</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Outstanding</TableHead>
+              <TableHead className="text-right">Ad Spend</TableHead>
               <TableHead>Last Payment</TableHead>
               <TableHead className="w-10" />
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading && !data ? (
-              <TableSkeleton columns={9} />
+              <TableSkeleton columns={10} />
             ) : data && data.items.length > 0 ? (
               data.items.map((client) => (
                 <TableRow key={client._id} className="cursor-pointer" onClick={() => navigate(`/clients/${client._id}`)}>
@@ -112,6 +113,7 @@ export default function Clients() {
                       {formatCurrency(client.totalOutstanding)}
                     </span>
                   </TableCell>
+                  <TableCell className="text-right tabular-nums">{client.adSpend > 0 ? formatCurrency(client.adSpend) : "—"}</TableCell>
                   <TableCell>{formatDate(client.lastPaymentDate)}</TableCell>
                   <TableCell onClick={(e) => e.stopPropagation()}>
                     <DropdownMenu>
@@ -155,7 +157,7 @@ export default function Clients() {
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={9}>
+                <TableCell colSpan={10}>
                   <EmptyState icon={Users} title="No clients found" description="Try adjusting your search, or add a new client to get started." />
                 </TableCell>
               </TableRow>
